@@ -13,7 +13,6 @@ import net.minecraft.client.network.ClientPlayNetworkHandler;
 import net.minecraft.client.option.KeyBinding;
 import net.minecraft.client.util.InputUtil;
 import net.minecraft.util.Identifier;
-import org.lwjgl.glfw.GLFW;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -21,7 +20,7 @@ public class Hoofprint implements ClientModInitializer {
 	public static final String ID = "hoofprint";
 	public static final Logger LOGGER = LoggerFactory.getLogger(ID);
 	public static final HoofprintConfig CONFIG = HoofprintConfig.createToml(FabricLoader.getInstance().getConfigDir(), "", ID, HoofprintConfig.class);
-	public static final KeyBinding OPEN_MAP = KeyMappingHelper.registerKeyMapping(new KeyBinding("key.hoofprint.open", InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_M,  KeyBinding.Category.create(Identifier.of(ID, "map"))));
+	public static final KeyBinding OPEN_MAP = KeyMappingHelper.registerKeyMapping(new KeyBinding("key.hoofprint.open", InputUtil.Type.KEYBOARD, InputConstants.KEY_M,  KeyBinding.Category.create(Identifier.of(ID, "map"))));
 
 	@Override
 	public void onInitializeClient() {
