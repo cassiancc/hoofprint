@@ -28,6 +28,7 @@
 			"garden.hestia.hoofprint.Hoofprint"
 		]
 	},
+	"accessWidener": "hoofprint.classtweaker",
 	"custom": {
 		"launchpad:compatible": true,
 		"launchpad:overrides": {

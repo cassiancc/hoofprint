@@ -18,18 +18,25 @@ import net.minecraft.block.MapColor;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.Click;
 import net.minecraft.client.gui.DrawContext;
+import net.minecraft.client.gui.render.GuiLayer;
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.input.CharInput;
 import net.minecraft.client.input.KeyInput;
 import net.minecraft.client.render.RenderPipelines;
+import net.minecraft.client.sound.SoundInstance;
 import net.minecraft.client.util.InputUtil;
 import net.minecraft.component.DataComponentTypes;
 import net.minecraft.client.sound.PositionedSoundInstance;
+import net.minecraft.component.type.FireworkExplosionComponent;
+import net.minecraft.component.type.FireworksComponent;
 import net.minecraft.item.BlockItem;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
+import net.minecraft.item.Items;
 import net.minecraft.registry.Registries;
 import net.minecraft.registry.RegistryKey;
+import net.minecraft.registry.RegistryKeys;
+import net.minecraft.registry.entry.RegistryEntry;
 import net.minecraft.sound.SoundEvent;
 import net.minecraft.sound.SoundEvents;
 import net.minecraft.text.Text;
@@ -81,8 +88,11 @@ public class HoofprintScreen extends Screen {
 	}
 
 	@Override
-	public void render(DrawContext context, int mouseX, int mouseY, float delta) {
-		super.render(context, mouseX, mouseY, delta);
+	public void render(DrawContext context) {
+		var mouseX = context.getMouseX();
+		var mouseY = context.getMouseY();
+		var delta = context.getDynamicDeltaTicks();
+		super.render(context);
 		switchFade = Math.max(0, switchFade - delta);
 		HoofprintMapStorage mapStorage = HoofprintMapStorage.get(dim);
 		context.getMatrices().pushMatrix();
@@ -104,7 +114,7 @@ public class HoofprintScreen extends Screen {
 		if (Hoofprint.CONFIG.style.mapBackground && (areaX2 - areaX1) > 0 && (areaY2 - areaY1) > 0) {
 			context.getMatrices().pushMatrix();
 			context.getMatrices().translate((float) areaX1, (float) areaY1);
-			context.drawGuiTexture(RenderPipelines.GUI_TEXTURED, caveMode ? BACKGROUND_DARK : BACKGROUND, 0, 0, (int) (areaX2 - areaX1), (int) (areaY2 - areaY1));
+			context.drawGuiTexture(GuiLayer.TEXTURED, caveMode ? BACKGROUND_DARK : BACKGROUND, 0, 0, (int) (areaX2 - areaX1), (int) (areaY2 - areaY1));
 			context.getMatrices().popMatrix();
 		}
 
@@ -125,7 +135,7 @@ public class HoofprintScreen extends Screen {
 			if (drawHeight <= 0 || drawWidth <= 0) continue;
 			context.getMatrices().pushMatrix();
 			context.getMatrices().translate((float) worldXToRenderX(regionX1 + u), (float) worldZToRenderY(regionZ1 + v));
-			context.drawTexture(RenderPipelines.GUI_TEXTURED, texture, 0, 0, u, v, drawWidth, drawHeight, drawWidth, drawHeight, 512, 512);
+			context.drawTexture(GuiLayer.TEXTURED, texture, 0, 0, u, v, drawWidth, drawHeight, drawWidth, drawHeight, 512, 512);
 			context.getMatrices().popMatrix();
 		}
 
@@ -271,15 +281,15 @@ public class HoofprintScreen extends Screen {
 		int argb = ColorHelper.getArgb(255, (friend ? 0 : 255) * tint / 255, (inDim ? 255 : 204) * tint / 255, (friend ? 76 : 255) * tint / 255);
 		if (Math.abs(playerScreenX - clampedX) > width || Math.abs(playerScreenY - clampedY) > height) {
 			context.getMatrices().translate(-2, -2);
-			context.drawTexture(RenderPipelines.GUI_TEXTURED, Identifier.tryParse("textures/map/decorations/player_off_limits.png"), 0, 0, 2, 2, 4, 4, 4, 4, 8, 8, argb);
+			context.drawTexture(GuiLayer.TEXTURED, Identifier.tryParse("textures/map/decorations/player_off_limits.png"), 0, 0, 2, 2, 4, 4, 4, 4, 8, 8, argb);
 		} else if (clipped) {
 			context.getMatrices().translate(-3, -3);
-			context.drawTexture(RenderPipelines.GUI_TEXTURED, Identifier.tryParse("textures/map/decorations/player_off_map.png"), 0, 0, 1, 1, 6, 6, 6, 6, 8, 8, argb);
+			context.drawTexture(GuiLayer.TEXTURED, Identifier.tryParse("textures/map/decorations/player_off_map.png"), 0, 0, 1, 1, 6, 6, 6, 6, 8, 8, argb);
 		} else {
 			float playerRotation = ((float) Math.round(player.yaw() / 360f * PLAYER_ROTATION_STEPS) / PLAYER_ROTATION_STEPS) * 360f;
 			context.getMatrices().rotate((float) Math.toRadians(180 + playerRotation));
 			context.getMatrices().translate(-2.5F, -3.5F);
-			context.drawTexture(RenderPipelines.GUI_TEXTURED, Identifier.tryParse("textures/map/decorations/player.png"), 0, 0, 2, 0, 8, 8, 8, 8, 8, 8, argb);
+			context.drawTexture(GuiLayer.TEXTURED, Identifier.tryParse("textures/map/decorations/player.png"), 0, 0, 2, 0, 8, 8, 8, 8, 8, 8, argb);
 		}
 		context.getMatrices().popMatrix();
 	}
@@ -295,8 +305,8 @@ public class HoofprintScreen extends Screen {
 		double mapBorderX2 = mapBorderX2(worldBorder, mapStorage, size);
 		double mapBorderZ1 = mapBorderZ1(worldBorder, mapStorage, size);
 		double mapBorderZ2 = mapBorderZ2(worldBorder, mapStorage, size);
-		double arrowX = MathHelper.clamp(mapX, 8, width - 8);
-		double arrowY = MathHelper.clamp(mapY, 8, height - 8);
+		double arrowX = Math.clamp(mapX, 8, width - 8);
+		double arrowY = Math.clamp(mapY, 8, height - 8);
 
 
 		boolean mapOffscreen = mapBorderX2 < 0 || mapBorderX1 > width || mapBorderZ2 < 0 || mapBorderZ1 > height;
@@ -313,7 +323,7 @@ public class HoofprintScreen extends Screen {
 			context.getMatrices().translate((float) arrowX, (float) arrowY);
 			context.getMatrices().rotate((float) (Math.PI + angle));
 			context.getMatrices().translate(-3.5F, -4F);
-			context.drawTexture(RenderPipelines.GUI_TEXTURED, Identifier.tryParse("textures/map/decorations/target_point.png"), 0, 0, 1, 0, 7, 8, 7, 8, 8, 8);
+			context.drawTexture(GuiLayer.TEXTURED, Identifier.tryParse("textures/map/decorations/target_point.png"), 0, 0, 1, 0, 7, 8, 7, 8, 8, 8);
 			context.getMatrices().popMatrix();
 		}
 	}
@@ -357,7 +367,7 @@ public class HoofprintScreen extends Screen {
 			}
 			context.drawItemWithoutEntity(stack, -8, -8);
 		} else {
-			context.drawTexture(RenderPipelines.GUI_TEXTURED, Identifier.tryParse("textures/map/decorations/white_banner.png"), -4, -8, 0, 0, 8, 8, 8, 8, 8, 8, 0xFF000000 | ColorUtil.tint(landmarkColor, tint));
+			context.drawTexture(GuiLayer.TEXTURED, Identifier.tryParse("textures/map/decorations/white_banner.png"), -4, -8, 0, 0, 8, 8, 8, 8, 8, 8, 0xFF000000 | ColorUtil.tint(landmarkColor, tint));
 		}
 		if (inspectMode && landmark.contains(LandmarkComponentTypes.NAME)) {
 			// Draw Text Below Marker
@@ -403,7 +413,7 @@ public class HoofprintScreen extends Screen {
 		this.centreX = client.player.getBlockX();
 		this.centreZ = client.player.getBlockZ();
 		this.guiScale = Hoofprint.CONFIG.defaultScale < 1 ? (int) (Math.ceil(client.getWindow().getScaleFactor() / (Hoofprint.CONFIG.defaultScale == -1 ? 2.0 : 1.0))) : Hoofprint.CONFIG.defaultScale;
-		client.getSoundManager().play(PositionedSoundInstance.master(SoundEvents.ITEM_BOOK_PAGE_TURN, caveMode ? 0.8F : 1.0F));
+		client.getSoundManager().play(master(SoundEvents.ITEM_BOOK_PAGE_TURN, caveMode ? 0.8F : 1.0F));
 		super.init();
 	}
 
@@ -443,7 +453,7 @@ public class HoofprintScreen extends Screen {
 		if (dye != null) {
 			editingLandmark = copyLandmarkWith(editingLandmark, editingLandmark.id(), b -> {
 				b.remove(LandmarkComponentTypes.STACK);
-				b.set(LandmarkComponentTypes.COLOR, dye.getFireworkColor());
+				b.set(LandmarkComponentTypes.COLOR, FireworkExplosionComponent.getRgb(dye));
 			});
 		} else if (item != null) {
 			editingLandmark = copyLandmarkWith(editingLandmark, editingLandmark.id(), b -> {
@@ -469,10 +479,26 @@ public class HoofprintScreen extends Screen {
 			double mult = newScale / (double) oldScale;
 			centreX = mult * centreX;
 			centreZ = mult * centreZ;
-			guiScale = (int) MathHelper.clamp(guiScale / mult, 1, 10);
+			guiScale = (int) Math.clamp(guiScale / mult, 1, 10);
 		}
 		switchFade = 20;
-		client.getSoundManager().play(PositionedSoundInstance.master(SoundEvents.ITEM_BOOK_PAGE_TURN, 1.1F));
+		client.getSoundManager().play(master(SoundEvents.ITEM_BOOK_PAGE_TURN, 1.1F));
+	}
+
+	private SoundInstance master(RegistryEntry<SoundEvent> entry, float v) {
+		return PositionedSoundInstance.master(entry, 1.0F, v);
+	}
+
+	private SoundInstance master(RegistryEntry<SoundEvent> entry, float pitch, float v) {
+		return PositionedSoundInstance.master(entry, pitch, v);
+	}
+
+	private SoundInstance master(SoundEvent entry, float pitch, float v) {
+		return PositionedSoundInstance.master(Registries.SOUND_EVENT.getEntry(entry), pitch, v);
+	}
+
+	private SoundInstance master(SoundEvent raw, float v) {
+		return master(Registries.SOUND_EVENT.getEntry(raw), v);
 	}
 
 	@Override
@@ -487,7 +513,7 @@ public class HoofprintScreen extends Screen {
 
 	@Override
 	public void close() {
-		client.getSoundManager().play(PositionedSoundInstance.master(SoundEvents.ITEM_BOOK_PAGE_TURN, caveMode ? 0.8F : 1.0F));
+		client.getSoundManager().play(master(SoundEvents.ITEM_BOOK_PAGE_TURN, caveMode ? 0.8F : 1.0F));
 		super.close();
 	}
 
@@ -498,15 +524,15 @@ public class HoofprintScreen extends Screen {
 
 			switch (key) {
 				case InputConstants.KEY_ESCAPE -> { // discard landmark
-					client.getSoundManager().play(PositionedSoundInstance.master(SoundEvents.UI_CARTOGRAPHY_TABLE_TAKE_RESULT, 2.0F));
+					client.getSoundManager().play(master(SoundEvents.UI_CARTOGRAPHY_TABLE_TAKE_RESULT, 2.0F));
 					editingLandmark = null;
 				}
 				case InputConstants.KEY_RETURN -> { // save landmark
-					client.getSoundManager().play(PositionedSoundInstance.master(SoundEvents.UI_CARTOGRAPHY_TABLE_TAKE_RESULT, 1.0F));
+					client.getSoundManager().play(master(SoundEvents.UI_CARTOGRAPHY_TABLE_TAKE_RESULT, 1.0F));
 					saveLandmark();
 				}
 				case InputConstants.KEY_TAB, InputConstants.KEY_DOWN, InputConstants.KEY_UP -> {
-					client.getSoundManager().play(PositionedSoundInstance.master(SoundEvents.UI_BUTTON_CLICK, 2.0F));
+					client.getSoundManager().play(master(SoundEvents.UI_BUTTON_CLICK, 2.0F));
 					editingStyle = !editingStyle;
 				}
 				case InputConstants.KEY_BACKSPACE -> {
@@ -528,17 +554,17 @@ public class HoofprintScreen extends Screen {
 		switch (key) {
 			case InputConstants.KEY_LALT -> {
 				if (!inspectMode) {
-					client.getSoundManager().play(PositionedSoundInstance.master(SoundEvents.ITEM_SPYGLASS_USE, 1.0F));
+					client.getSoundManager().play(master(SoundEvents.ITEM_SPYGLASS_USE, 1.0F));
 					inspectMode = true;
 				}
 			}
 			case InputConstants.KEY_H -> {
-				client.getSoundManager().play(PositionedSoundInstance.master(SoundEvents.ITEM_BRUSH_BRUSHING_GENERIC, 1.0F));
+				client.getSoundManager().play(master(SoundEvents.ITEM_BRUSH_BRUSHING_GENERIC, 1.0F));
 				hideDecorations = !hideDecorations;
 			}
 			case InputConstants.KEY_TAB -> {
 				caveMode = !caveMode;
-				client.getSoundManager().play(PositionedSoundInstance.master(SoundEvents.ITEM_BOOK_PAGE_TURN, caveMode ? 0.8F : 1.0F));
+				client.getSoundManager().play(master(SoundEvents.ITEM_BOOK_PAGE_TURN, caveMode ? 0.8F : 1.0F));
 			}
 			case InputConstants.KEY_UP -> centreZ--;
 			case InputConstants.KEY_DOWN -> centreZ++;
@@ -546,7 +572,7 @@ public class HoofprintScreen extends Screen {
 			case InputConstants.KEY_RIGHT -> centreX++;
 			case InputConstants.KEY_SPACE -> {
 				if (this.centreX != client.player.getBlockX() || this.centreZ != client.player.getBlockZ()) {
-					client.getSoundManager().play(PositionedSoundInstance.master(SoundEvents.BLOCK_STONE_BUTTON_CLICK_OFF, 1.0F));
+					client.getSoundManager().play(master(SoundEvents.BLOCK_STONE_BUTTON_CLICK_OFF, 1.0F));
 					this.centreX = client.player.getBlockX();
 					this.centreZ = client.player.getBlockZ();
 				}
@@ -557,7 +583,7 @@ public class HoofprintScreen extends Screen {
 				if (summary == null) return true;
 				WorldLandmarks landmarks = summary.landmarks();
 				if (landmarks == null) return true;
-				client.getSoundManager().play(PositionedSoundInstance.master(SoundEvents.BLOCK_LAVA_POP, 2.0F));
+				client.getSoundManager().play(master(SoundEvents.BLOCK_LAVA_POP, 2.0F));
 				landmarks.remove(hoveredLandmark.owner(), hoveredLandmark.id());
 			}
 			case InputConstants.KEY_LBRACKET -> {
@@ -590,7 +616,7 @@ public class HoofprintScreen extends Screen {
 	public boolean keyReleased(KeyInput event) {
 		switch (InputUtil.fromKeyCode(event).getCode()) {
 			case InputConstants.KEY_LALT -> {
-				client.getSoundManager().play(PositionedSoundInstance.master(SoundEvents.ITEM_SPYGLASS_USE, 0.8F));
+				client.getSoundManager().play(master(SoundEvents.ITEM_SPYGLASS_USE, 0.8F));
 				inspectMode = false;
 			}
 			default -> {
@@ -604,10 +630,10 @@ public class HoofprintScreen extends Screen {
 	public boolean mouseClicked(Click event, boolean doubleClick) {
 		if (event.button() == InputConstants.MOUSE_BUTTON_MIDDLE) { // easter egg: knock
 			if (!ifTerrainUnderCursor((block, biome, biomeId, y, lightLevel, waterDepth, waterLight) -> {
-				SoundEvent hit = block.getDefaultState().getFluidState().getFluid().getBucketFillSound().orElse(block.getDefaultState().getSoundGroup().getHitSound());
-				client.getSoundManager().play(PositionedSoundInstance.master(hit, 1.0F, 0.3F));
+				SoundEvent hit = block.getDefaultState().getFluidState().getFluid().getBucketFillSound().orElse(MinecraftClient.getInstance().world.getRegistryManager().getOrThrow(RegistryKeys.BLOCK_SOUND_SET).get(block.getDefaultState().getSoundGroup().orElseThrow()).hitSound().orElseThrow().value());
+				client.getSoundManager().play(master(hit, 1.0F, 0.3F));
 			})) {
-				client.getSoundManager().play(PositionedSoundInstance.master(SoundEvents.BLOCK_HANGING_ROOTS_HIT, 1.0F, 0.3F));
+				client.getSoundManager().play(master(SoundEvents.BLOCK_SOUND_SET_HANGING_ROOTS.hitSound().get(), 1.0F, 0.3F));
 			}
 		} else if (event.button() == InputConstants.MOUSE_BUTTON_RIGHT) {
 			if (editingLandmark != null) { // discard
@@ -623,7 +649,7 @@ public class HoofprintScreen extends Screen {
 					if (!block.asItem().getDefaultStack().isEmpty()) {
 						builder.add(LandmarkComponentTypes.STACK, block.asItem().getDefaultStack());
 					} else {
-						Item bucket = block.getDefaultState().getFluidState().getFluid().getBucketItem();
+						Item bucket = Registries.ITEM.getOptionalValue(block.getDefaultState().getFluidState().getFluid().getBucketItem()).orElse(Items.AIR);
 						if (!bucket.getDefaultStack().isEmpty())
 							builder.add(LandmarkComponentTypes.STACK, bucket.getDefaultStack());
 					}
@@ -636,11 +662,11 @@ public class HoofprintScreen extends Screen {
 			}
 			landmarkName = new StringBuilder(editingLandmark.getOrDefault(LandmarkComponentTypes.NAME, Text.empty()).getString());
 			landmarkStyle = new StringBuilder(editingLandmark.contains(LandmarkComponentTypes.STACK) ? Registries.ITEM.getId(editingLandmark.get(LandmarkComponentTypes.STACK).getItem()).toString().replace("minecraft:", "") :
-				editingLandmark.contains(LandmarkComponentTypes.COLOR) ? Optional.ofNullable(DyeColor.byFireworkColor(editingLandmark.get(LandmarkComponentTypes.COLOR))).map(d -> d.name().toLowerCase()).orElse("#" + Integer.toHexString(0xFFFFFF & editingLandmark.get(LandmarkComponentTypes.COLOR)).toUpperCase()) : "white");
+				editingLandmark.contains(LandmarkComponentTypes.COLOR) ? Optional.ofNullable(FireworkExplosionComponent.DYE_COLORS_BY_RGB.get(editingLandmark.get(LandmarkComponentTypes.COLOR))).map(d -> d.name().toLowerCase()).orElse("#" + Integer.toHexString(0xFFFFFF & editingLandmark.get(LandmarkComponentTypes.COLOR)).toUpperCase()) : "white");
 			editingStyle = false;
 			updateEdited();
-			SoundEvent placeSound = Optional.ofNullable(editingLandmark.get(LandmarkComponentTypes.STACK)).filter(s -> s.getItem() instanceof BlockItem).map(s -> ((BlockItem) s.getItem()).getBlock()).map(b -> b.getDefaultState().getFluidState().getFluid().getBucketFillSound().orElse(b.getDefaultState().getSoundGroup().getPlaceSound())).orElse(SoundEvents.UI_CARTOGRAPHY_TABLE_TAKE_RESULT);
-			client.getSoundManager().play(PositionedSoundInstance.master(placeSound, 1.2F));
+			SoundEvent placeSound = Optional.ofNullable(editingLandmark.get(LandmarkComponentTypes.STACK)).filter(s -> s.getItem() instanceof BlockItem).map(s -> ((BlockItem) s.getItem()).getBlock()).map(b -> b.getDefaultState().getFluidState().getFluid().getBucketFillSound().orElse(MinecraftClient.getInstance().world.getRegistryManager().getOrThrow(RegistryKeys.BLOCK_SOUND_SET).get(b.getDefaultState().getSoundGroup().orElseThrow()).placeSound().orElseThrow().value())).orElse(SoundEvents.UI_CARTOGRAPHY_TABLE_TAKE_RESULT);
+			client.getSoundManager().play(master(placeSound, 1.2F));
 			if (event.hasShift()) saveLandmark();
 			return true;
 		}
@@ -727,7 +753,7 @@ public class HoofprintScreen extends Screen {
 
 		double minX = Math.min(borderX2, 0);
 		double maxX = Math.max(borderX1, width);
-		return MathHelper.clamp(x, minX, maxX);
+		return Math.clamp(x, minX, maxX);
 	}
 
 	double clampScreenY(double y) {
@@ -739,7 +765,7 @@ public class HoofprintScreen extends Screen {
 
 		double minY = Math.min(borderZ2, 0);
 		double maxY = Math.max(borderZ1, height);
-		return MathHelper.clamp(y, minY, maxY);
+		return Math.clamp(y, minY, maxY);
 	}
 
 	double mapBorderX1(WorldBorder worldBorder, HoofprintMapStorage mapStorage, double size) {

@@ -29,6 +29,10 @@ dependencies {
 	modImplementation libs.surveyor
 }
 
+loom {
+	accessWidenerPath = rootProject.file("src/main/resources/hoofprint.classtweaker")
+}
+
 processResources {
 	final Map<String, String> meta = [
 		version       : version,
@@ -59,13 +63,13 @@ loom {
 
 tasks.withType(JavaCompile).configureEach {
 	it.options.encoding = "UTF-8"
-	it.options.release = 17
+	it.options.release = 25
 }
 
 java {
 	withSourcesJar()
-	sourceCompatibility = JavaVersion.VERSION_17
-	targetCompatibility = JavaVersion.VERSION_17
+	sourceCompatibility = JavaVersion.VERSION_25
+	targetCompatibility = JavaVersion.VERSION_25
 }
 
 jar {

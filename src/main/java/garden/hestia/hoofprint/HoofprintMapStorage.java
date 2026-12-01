@@ -4,6 +4,7 @@ import com.google.common.collect.HashBasedTable;
 import com.google.common.collect.Multimap;
 import com.google.common.collect.Table;
 import com.google.common.collect.Tables;
+import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.datafixers.util.Function3;
 import folk.sisby.surveyor.WorldSummary;
 import folk.sisby.surveyor.landmark.Landmark;
@@ -19,13 +20,17 @@ import net.minecraft.block.Block;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.network.ClientPlayNetworkHandler;
 import net.minecraft.client.texture.NativeImage;
-import net.minecraft.client.texture.NativeImageBackedTexture;
+import net.minecraft.client.texture.Texture;
+import net.minecraft.client.texture.TextureProvider;
+import net.minecraft.client.texture.TextureManager;
+import net.minecraft.resource.ResourceManager;
 import net.minecraft.registry.RegistryKey;
 import net.minecraft.util.Identifier;
 import net.minecraft.util.math.ChunkPos;
 import net.minecraft.world.World;
 import net.minecraft.world.biome.Biome;
 
+import java.nio.file.Path;
 import java.util.BitSet;
 import java.util.Collections;
 import java.util.HashMap;
@@ -46,6 +51,7 @@ public class HoofprintMapStorage {
 
 	public final Map<RegionPos, Identifier> regionTextures = new ConcurrentHashMap<>();
 	public final Map<RegionPos, Identifier> caveRegionTextures = new ConcurrentHashMap<>();
+	private final Map<Identifier, NativeImage> textureImages = new ConcurrentHashMap<>();
 	public final Map<RegionPos, BitSet> terrainFilled = new ConcurrentHashMap<>();
 	public final Map<RegionPos, BitSet> terrainQueue = Collections.synchronizedMap(new LinkedHashMap<>());
 	public final Table<UUID, Identifier, Landmark> landmarks = Tables.synchronizedTable(HashBasedTable.create());
@@ -59,7 +65,17 @@ public class HoofprintMapStorage {
 	}
 
 	public static void disconnect(ClientPlayNetworkHandler handler, MinecraftClient client) {
+		INSTANCES.values().forEach(HoofprintMapStorage::closeTextures);
 		INSTANCES.clear();
+	}
+
+	private void closeTextures() {
+		TextureManager textureManager = MinecraftClient.getInstance().getTextureManager();
+		for (Identifier textureId : textureImages.keySet()) {
+			textureManager.destroyTexture(textureId);
+		}
+		textureImages.values().forEach(NativeImage::close);
+		textureImages.clear();
 	}
 
 	public boolean isEmpty() {
@@ -142,7 +158,7 @@ public class HoofprintMapStorage {
 					int[][] colors = this.getColors(config.cache, config.waterColors, config.foliageColors, chunkX + 1, chunkZ + 1, blockPalette, lightMap, config.skyLight);
 					for (int x = 0; x < colors.length; x++) {
 						for (int z = 0; z < colors[x].length; z++) {
-							config.texture.getImage().setColor(16 * chunkX + x, 16 * chunkZ + z, ColorUtil.argbToABGR(colors[x][z]));
+							config.texture.image.setColor(16 * chunkX + x, 16 * chunkZ + z, ColorUtil.argbToABGR(colors[x][z]));
 						}
 					}
 				}
@@ -157,18 +173,66 @@ public class HoofprintMapStorage {
 		return s.toSingleLayerBelow(null, cache[x + 1][z + 1].depths(), worldHeight);
 	}
 
-	record LayerConfiguration(LayerSummary.Raw[][] cache, int[][] waterColors, int[][] foliageColors, NativeImageBackedTexture texture, Function3<ChunkSummary, Integer, Integer, LayerSummary.Raw> flattener, boolean skyLight) {}
+	record LayerConfiguration(LayerSummary.Raw[][] cache, int[][] waterColors, int[][] foliageColors, LayerTexture texture, Function3<ChunkSummary, Integer, Integer, LayerSummary.Raw> flattener, boolean skyLight) {}
 
-	NativeImageBackedTexture getNativeTexture(RegionPos rPos, WorldSummary summary, String qualifier, Map<RegionPos, Identifier> regionTextures) {
+	LayerTexture getNativeTexture(RegionPos rPos, WorldSummary summary, String qualifier, Map<RegionPos, Identifier> regionTextures) {
 		Identifier textureId = regionTextures.computeIfAbsent(rPos, r -> {
 			Identifier inId = Identifier.of(Hoofprint.ID, "%s/%s/%s/%s/%s".formatted(TEXTURE_PREFIX, summary.dimension().getValue().toString().replace(":", "/"), qualifier, rPos.x(), rPos.z()));
-			MinecraftClient.getInstance().getTextureManager().registerTexture(inId, new NativeImageBackedTexture(inId.toString(), 512, 512, true));
+			NativeImage image = new NativeImage(512, 512, true);
+			textureImages.put(inId, image);
+			TextureManager textureManager = MinecraftClient.getInstance().getTextureManager();
+			textureManager.registerTextureProvider(inId, new LayerTextureProvider(image));
 			return inId;
 		});
-		NativeImageBackedTexture terrainTexture = (NativeImageBackedTexture) MinecraftClient.getInstance().getTextureManager().getTexture(textureId);
-		NativeImage image = terrainTexture.getImage();
+		Texture texture = (Texture) MinecraftClient.getInstance().getTextureManager().getTexture(textureId);
+		NativeImage image = textureImages.get(textureId);
 		if (image == null) throw new IllegalStateException("[Hoofprint] WHO THREW OUT MY %s DYNAMIC TEXTURE".formatted(textureId));
-		return terrainTexture;
+		return new LayerTexture(image, texture);
+	}
+
+	record LayerTexture(NativeImage image, Texture texture) {
+		void upload() {
+			image.writeTo(RenderSystem.getDevice().getCommandEncoder(), texture.texture());
+		}
+	}
+
+	record LayerTextureContents(NativeImage image) implements TextureProvider.Contents {
+		// The storage owns this image across texture-manager reloads.
+		@Override
+		public void close() {}
+	}
+
+	static final class LayerTextureProvider implements TextureProvider<LayerTextureContents, Texture> {
+		private final NativeImage image;
+
+		LayerTextureProvider(NativeImage image) {
+			this.image = image;
+		}
+
+		@Override
+		public LayerTextureContents load(ResourceManager resourceManager, Identifier id) {
+			return new LayerTextureContents(image);
+		}
+
+		@Override
+		public LayerTextureContents createMissing() {
+			return new LayerTextureContents(image);
+		}
+
+		@Override
+		public Texture upload(LayerTextureContents contents, Identifier id) {
+			return Texture.create(id::toString, contents.image());
+		}
+
+		@Override
+		public void save(Identifier id, Path path, Texture texture) {
+			texture.saveTexture(id, path);
+		}
+
+		@Override
+		public void doClose(Texture texture) {
+			texture.doClose();
+		}
 	}
 
 	int[][] getColors(LayerSummary.Raw[][] chunks, int[][] waterColors, int[][] foliageColors, int chunkX, int chunkZ, RegistryPalette<Block>.ValueView blockPalette, ConstantLightMap lightMap, boolean hasSky) {

@@ -1,0 +1,2 @@
+classTweaker v1 named
+accessible field net/minecraft/component/type/FireworkExplosionComponent DYE_COLORS_BY_RGB Lit/unimi/dsi/fastutil/ints/Int2ObjectOpenHashMap;
